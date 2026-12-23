@@ -1,0 +1,8 @@
+{
+  "name": "Remix ARX SHADOW AI- Wingo Live Signal",
+  "description": "Live Wingo 30S signal analyzer with password-protected overlay, real-time countdown timer, and win/loss tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
