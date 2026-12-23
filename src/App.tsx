@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, RotateCw } from 'lucide-react';
 import type {
   AuthSessionResponse,
   HistoryLogEntry,
@@ -7,6 +7,8 @@ import type {
   OutcomeStatus,
   SignalPrediction,
   WingoApiResponse,
+  WingoDrawItem,
+  WingoFeedSource,
 } from './types.ts';
 import {
   clampPosition,
@@ -18,6 +20,8 @@ import { PasswordGate } from './components/PasswordGate.tsx';
 import { SignalBox } from './components/SignalBox.tsx';
 
 const GAME_URL = 'https://neoxclub20.com/register?inviteCode=FG98KTN&from=web';
+const WINGO_REAL_API_URL =
+  'https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json';
 
 let sharedAudioCtx: AudioContext | null = null;
 
@@ -84,6 +88,7 @@ export default function App() {
   );
   const [nextPeriod, setNextPeriod] = useState('');
   const [apiConnected, setApiConnected] = useState(true);
+  const [feedSource, setFeedSource] = useState<WingoFeedSource>('sync');
   const [currentPrediction, setCurrentPrediction] =
     useState<SignalPrediction | null>(null);
   const [isLocked, setIsLocked] = useState(false);
@@ -100,6 +105,7 @@ export default function App() {
   const tokenRef = useRef<string | null>(token);
   const outcomeTimerRef = useRef<number | null>(null);
   const isFetchingRef = useRef(false);
+  const clientApiNextTryRef = useRef(0);
 
   useEffect(() => {
     currentPredictionRef.current = currentPrediction;
@@ -205,23 +211,41 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const getViewportSize = () => ({
+      w: window.visualViewport?.width ?? window.innerWidth,
+      h: window.visualViewport?.height ?? window.innerHeight,
+    });
     const onResize = () => {
+      const { w: viewW, h: viewH } = getViewportSize();
       setPanelPos((prev) => {
         if (!prev) return prev;
         const w = panelRef.current?.offsetWidth ?? 228;
         const h = panelRef.current?.offsetHeight ?? 285;
-        const next = clampPosition(prev.x, prev.y, w, h, window.innerWidth, window.innerHeight);
+        const next = clampPosition(prev.x, prev.y, w, h, viewW, viewH);
         panelPosRef.current = next;
         return next;
       });
       setBubblePos((prev) => {
-        const next = clampPosition(prev.x, prev.y, 64, 68, window.innerWidth, window.innerHeight);
+        const next = clampPosition(prev.x, prev.y, 64, 68, viewW, viewH);
         bubblePosRef.current = next;
         return next;
       });
     };
+    const onBlur = () => {
+      dragCleanupRef.current?.();
+      bubbleDragCleanupRef.current?.();
+      if (iframeRef.current) {
+        iframeRef.current.style.pointerEvents = 'auto';
+      }
+    };
     window.addEventListener('resize', onResize, { passive: true });
-    return () => window.removeEventListener('resize', onResize);
+    window.visualViewport?.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+      window.removeEventListener('blur', onBlur);
+    };
   }, []);
 
   // Clock-aligned 30-second countdown tick (paused while tab is hidden)
@@ -259,17 +283,82 @@ export default function App() {
     if (isFetchingRef.current) return;
     isFetchingRef.current = true;
     try {
-      const headers: Record<string, string> = {};
-      if (tokenRef.current) {
-        headers.Authorization = `Bearer ${tokenRef.current}`;
-      }
-      const res = await fetch('/api/wingo', { headers, cache: 'no-store' });
-      if (!res.ok) {
-        setApiConnected(false);
-        return;
+      let data: WingoApiResponse | null = null;
+      const now = Date.now();
+
+      // Try browser-direct fetch of the real ar-lottery01.com API when authenticated
+      // (mobile/residential IPs succeed even if cloud server IP hits Cloudflare 403)
+      if (tokenRef.current && now >= clientApiNextTryRef.current) {
+        try {
+          const controller = new AbortController();
+          const timer = window.setTimeout(() => controller.abort(), 2500);
+          const realRes = await fetch(
+            `${WINGO_REAL_API_URL}?pageSize=50&pageNo=1&ts=${now}`,
+            {
+              signal: controller.signal,
+              cache: 'no-store',
+              headers: { Accept: 'application/json' },
+            }
+          );
+          window.clearTimeout(timer);
+
+          if (realRes.ok) {
+            const realJson = (await realRes.json()) as {
+              code?: number;
+              data?: {
+                list?: Array<{ issueNumber?: string | number; number?: string | number }>;
+              };
+            };
+            const rawList = realJson?.data?.list;
+            if (realJson?.code === 0 && Array.isArray(rawList) && rawList.length > 0) {
+              const history: WingoDrawItem[] = rawList
+                .slice(0, 50)
+                .map((item) => ({
+                  issueNumber: String(item.issueNumber ?? '').trim(),
+                  number: String(item.number ?? '').trim(),
+                }))
+                .filter(
+                  (item) =>
+                    /^\d{5,30}$/.test(item.issueNumber) && /^[0-9]$/.test(item.number)
+                );
+
+              if (history.length > 0) {
+                const relayRes = await fetch('/api/wingo/predict', {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${tokenRef.current}`,
+                  },
+                  body: JSON.stringify({ history }),
+                });
+                if (relayRes.ok || relayRes.status === 401) {
+                  data = (await relayRes.json()) as WingoApiResponse;
+                  clientApiNextTryRef.current = now + 2000;
+                }
+              }
+            }
+          } else {
+            clientApiNextTryRef.current = now + 30_000;
+          }
+        } catch {
+          // Back off on CORS / network failure and fall back to server polling
+          clientApiNextTryRef.current = now + 30_000;
+        }
       }
 
-      const data = (await res.json()) as WingoApiResponse;
+      if (!data) {
+        const headers: Record<string, string> = {};
+        if (tokenRef.current) {
+          headers.Authorization = `Bearer ${tokenRef.current}`;
+        }
+        const res = await fetch('/api/wingo', { headers, cache: 'no-store' });
+        if (!res.ok) {
+          setApiConnected(false);
+          return;
+        }
+        data = (await res.json()) as WingoApiResponse;
+      }
+
       if (data?.sessionExpired) {
         tokenRef.current = null;
         isLockedRef.current = false;
@@ -287,6 +376,9 @@ export default function App() {
       }
 
       setApiConnected(true);
+      if (data.source) {
+        setFeedSource(data.source);
+      }
       const latestIssue = String(data.latest.issueNumber);
       const actualNum = parseInt(data.latest.number, 10);
       const upcoming = String(data.upcomingPeriod ?? '');
@@ -557,8 +649,16 @@ export default function App() {
     }
   }, [lockSignal, pollWingo]);
 
+  const [iframeKey, setIframeKey] = useState(0);
+  const handleReloadGame = useCallback(() => {
+    if (iframeRef.current) {
+      iframeRef.current.style.pointerEvents = 'auto';
+    }
+    setIframeKey((prev) => prev + 1);
+  }, []);
+
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#02040b]">
+    <div className="fixed inset-0 flex flex-col w-full h-dvh overflow-hidden bg-[#02040b] pb-[env(safe-area-inset-bottom)]">
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
@@ -566,22 +666,37 @@ export default function App() {
             'radial-gradient(circle at 20% 18%, rgba(168, 85, 247, 0.24), transparent 44%), radial-gradient(circle at 82% 22%, rgba(124, 58, 237, 0.22), transparent 44%), #02040b',
         }}
       />
-      <iframe
-        ref={iframeRef}
-        src={GAME_URL}
-        title="NEOXCLUB Registration & Game"
-        className="relative z-0 w-full h-full border-0 pointer-events-auto"
-        allow="clipboard-read; clipboard-write; fullscreen"
-      />
-      <a
-        href={GAME_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="fixed bottom-3 right-3 z-20 min-h-[36px] px-3 py-1.5 rounded-full gx-btn-hide text-xs font-display font-extrabold tracking-wide flex items-center gap-1.5 transition-transform active:scale-95"
-      >
-        <ExternalLink className="w-3.5 h-3.5 text-purple-700" />
-        <span>OPEN NEOXCLUB</span>
-      </a>
+      <main className="relative z-0 flex-1 min-h-0 w-full overflow-hidden">
+        <iframe
+          key={iframeKey}
+          ref={iframeRef}
+          src={GAME_URL}
+          title="NEOXCLUB Registration & Game"
+          scrolling="yes"
+          className="block w-full h-full border-0 pointer-events-auto touch-auto bg-[#0b0714]"
+          allow="clipboard-read; clipboard-write; fullscreen; autoplay"
+        />
+      </main>
+      <footer className="relative z-20 h-9 shrink-0 px-3 bg-[#090414]/95 border-t border-purple-500/35 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={handleReloadGame}
+          className="min-h-[26px] px-2.5 py-1 rounded-full bg-purple-950/80 border border-purple-400/40 text-[10px] font-display font-bold tracking-wide text-purple-100 hover:bg-purple-900/80 flex items-center gap-1 cursor-pointer active:scale-95 transition-transform"
+          aria-label="Reload game frame"
+        >
+          <RotateCw className="w-3 h-3 text-purple-300" />
+          <span>RELOAD</span>
+        </button>
+        <a
+          href={GAME_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="min-h-[26px] px-2.5 py-1 rounded-full gx-btn-hide text-[10px] font-display font-extrabold tracking-wide flex items-center gap-1 transition-transform active:scale-95 whitespace-nowrap"
+        >
+          <ExternalLink className="w-3 h-3 text-purple-700" />
+          <span>OPEN NEOXCLUB</span>
+        </a>
+      </footer>
 
       {!isHidden && panelPos && (
         <div
@@ -602,6 +717,7 @@ export default function App() {
               isScanning={false}
               historyLogs={historyLogs}
               apiConnected={apiConnected}
+              feedSource={feedSource}
               licenseInfo={licenseInfo}
               onGetSignal={handleGetSignal}
               onHide={handleHide}

@@ -45,13 +45,15 @@ export interface WingoDrawItem {
   number: string;
 }
 
+export type WingoFeedSource = 'live' | 'live-client' | 'sync';
+
 export interface WingoApiResponse {
   code: number;
   latest?: WingoDrawItem;
   upcomingPeriod?: string;
   signal?: SignalPrediction | null;
   sessionExpired?: boolean;
-  source?: 'live' | 'sync';
+  source?: WingoFeedSource;
 }
 
 export interface LicenseInfo {

@@ -18,7 +18,12 @@ import {
   sanitizeLicenseKey,
   type LicenseNodeName,
 } from './src/utils/licenseLogic.ts';
-import type { LicenseInfo, SignalPrediction, WingoDrawItem } from './src/types.ts';
+import type {
+  LicenseInfo,
+  SignalPrediction,
+  WingoDrawItem,
+  WingoFeedSource,
+} from './src/types.ts';
 
 dotenv.config();
 
@@ -474,8 +479,13 @@ app.post('/api/auth/logout', (req, res) => {
 
 // --- Wingo 30S Live Feed & Python ML Signal Engine ---
 const WINGO_HISTORY_SIZE = 50;
-const WINGO_HISTORY_URL =
-  `https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?pageSize=${WINGO_HISTORY_SIZE}&pageNo=1`;
+const WINGO_BASE_URL =
+  process.env.WINGO_API_URL?.trim() ||
+  'https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json';
+const WINGO_HISTORY_URLS = [
+  `${WINGO_BASE_URL}?pageSize=${WINGO_HISTORY_SIZE}&pageNo=1`,
+  WINGO_BASE_URL,
+];
 
 const ML_ENGINE_SCRIPT = path.resolve(__dirname, 'ml_engine', 'predict.py');
 const ML_ENGINE_TIMEOUT_MS = 3000;
@@ -483,7 +493,12 @@ const PYTHON_BIN = process.env.PYTHON_BIN?.trim() || 'python3';
 
 let cachedFeed: {
   fetchedAt: number;
-  source: 'live' | 'sync';
+  source: WingoFeedSource;
+  list: WingoDrawItem[];
+} | null = null;
+
+let lastClientLiveFeed: {
+  receivedAt: number;
   list: WingoDrawItem[];
 } | null = null;
 
@@ -491,6 +506,24 @@ let cachedMlSignal: {
   cacheKey: string;
   signal: SignalPrediction;
 } | null = null;
+
+function sanitizeDrawList(rawList: unknown): WingoDrawItem[] {
+  if (!Array.isArray(rawList)) return [];
+  const seen = new Set<string>();
+  const cleaned: WingoDrawItem[] = [];
+  for (const item of rawList.slice(0, WINGO_HISTORY_SIZE)) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as { issueNumber?: unknown; number?: unknown };
+    const issueNumber = String(obj.issueNumber ?? '').trim();
+    const numStr = String(obj.number ?? '').trim();
+    if (!/^\d{5,30}$/.test(issueNumber) || !/^[0-9]$/.test(numStr)) continue;
+    if (seen.has(issueNumber)) continue;
+    seen.add(issueNumber);
+    cleaned.push({ issueNumber, number: numStr });
+  }
+  cleaned.sort((a, b) => (BigInt(b.issueNumber) > BigInt(a.issueNumber) ? 1 : -1));
+  return cleaned;
+}
 
 function isValidSignalPrediction(value: unknown): value is SignalPrediction {
   if (!value || typeof value !== 'object') return false;
@@ -637,7 +670,7 @@ function buildFallbackHistory(latestIssueNumber: string): WingoDrawItem[] {
 
 async function fetchWingoHistory(): Promise<{
   list: WingoDrawItem[];
-  source: 'live' | 'sync';
+  source: WingoFeedSource;
   upcomingPeriod: string;
 }> {
   const periodInfo = getWingoPeriodInfo();
@@ -646,7 +679,7 @@ async function fetchWingoHistory(): Promise<{
   if (cachedFeed && now - cachedFeed.fetchedAt < 1500) {
     const latestFromCache = cachedFeed.list[0]?.issueNumber;
     const upcomingPeriod =
-      cachedFeed.source === 'live' && latestFromCache
+      cachedFeed.source !== 'sync' && latestFromCache
         ? (BigInt(latestFromCache) + 1n).toString()
         : periodInfo.upcomingPeriod;
     return {
@@ -656,54 +689,64 @@ async function fetchWingoHistory(): Promise<{
     };
   }
 
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2500);
-    const response = await fetch(WINGO_HISTORY_URL, {
-      signal: controller.signal,
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': 'Mozilla/5.0',
-      },
-    });
-    clearTimeout(timeoutId);
+  for (const url of WINGO_HISTORY_URLS) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2500);
+      const response = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          Accept: 'application/json, text/plain, */*',
+          'Accept-Language': 'en-US,en;q=0.9',
+          Referer: 'https://draw.ar-lottery01.com/',
+          Origin: 'https://draw.ar-lottery01.com',
+          'User-Agent':
+            'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+        },
+      });
+      clearTimeout(timeoutId);
 
-    if (response.ok) {
-      const json = (await response.json()) as {
-        code?: number;
-        data?: {
-          list?: Array<{ issueNumber?: string | number; number?: string | number }>;
+      if (response.ok) {
+        const json = (await response.json()) as {
+          code?: number;
+          data?: {
+            list?: Array<{ issueNumber?: string | number; number?: string | number }>;
+          };
         };
-      };
-      const rawList = json?.data?.list;
-      if (json?.code === 0 && Array.isArray(rawList) && rawList.length > 0) {
-        const cleanList: WingoDrawItem[] = rawList
-          .slice(0, WINGO_HISTORY_SIZE)
-          .map((item) => ({
-            issueNumber: String(item.issueNumber ?? ''),
-            number: String(item.number ?? ''),
-          }))
-          .filter(
-            (item) =>
-              /^\d+$/.test(item.issueNumber) && /^[0-9]$/.test(item.number)
-          );
-
-        if (cleanList.length > 0) {
-          cachedFeed = {
-            fetchedAt: now,
-            source: 'live',
-            list: cleanList,
-          };
-          return {
-            list: cleanList,
-            source: 'live',
-            upcomingPeriod: (BigInt(cleanList[0].issueNumber) + 1n).toString(),
-          };
+        if (json?.code === 0) {
+          const cleanList = sanitizeDrawList(json?.data?.list);
+          if (cleanList.length > 0) {
+            cachedFeed = {
+              fetchedAt: now,
+              source: 'live',
+              list: cleanList,
+            };
+            return {
+              list: cleanList,
+              source: 'live',
+              upcomingPeriod: (BigInt(cleanList[0].issueNumber) + 1n).toString(),
+            };
+          }
         }
       }
+    } catch {
+      // Try next URL variant or fall back
     }
-  } catch {
-    // Upstream unreachable or blocked; fall through to clock-synced feed
+  }
+
+  // If a real client browser recently supplied verified live draws, prefer those over synthetic sync
+  if (lastClientLiveFeed && now - lastClientLiveFeed.receivedAt < 45_000) {
+    const cleanList = lastClientLiveFeed.list;
+    cachedFeed = {
+      fetchedAt: now,
+      source: 'live-client',
+      list: cleanList,
+    };
+    return {
+      list: cleanList,
+      source: 'live-client',
+      upcomingPeriod: (BigInt(cleanList[0].issueNumber) + 1n).toString(),
+    };
   }
 
   const fallbackList = buildFallbackHistory(periodInfo.latestIssueNumber);
@@ -744,6 +787,47 @@ app.get('/api/wingo', async (req, res) => {
     upcomingPeriod,
     signal,
     source,
+  });
+});
+
+// Allows authenticated clients whose IP can directly reach ar-lottery01.com
+// to send verified live history into the Python ML engine.
+app.post('/api/wingo/predict', async (req, res) => {
+  const token = extractBearerToken(req);
+  const sessionCheck = await verifySessionWithFirebase(token, false);
+  if (!sessionCheck.valid) {
+    res.status(401).json({ code: 0, sessionExpired: true });
+    return;
+  }
+
+  const cleanList = sanitizeDrawList(req.body?.history);
+  if (cleanList.length === 0) {
+    res.status(400).json({ code: 1, error: 'Invalid history payload' });
+    return;
+  }
+
+  const now = Date.now();
+  lastClientLiveFeed = {
+    receivedAt: now,
+    list: cleanList,
+  };
+  cachedFeed = {
+    fetchedAt: now,
+    source: 'live-client',
+    list: cleanList,
+  };
+
+  const latest = cleanList[0];
+  const upcomingPeriod = (BigInt(latest.issueNumber) + 1n).toString();
+  const signal = await runPythonMlEngine(upcomingPeriod, cleanList);
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    code: 0,
+    latest,
+    upcomingPeriod,
+    signal,
+    source: 'live-client',
   });
 });
 

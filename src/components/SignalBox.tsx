@@ -16,7 +16,7 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
-import type { HistoryLogEntry, LicenseInfo, SignalPrediction } from '../types.ts';
+import type { HistoryLogEntry, LicenseInfo, SignalPrediction, WingoFeedSource } from '../types.ts';
 import { calculateStats } from '../utils/wingoLogic.ts';
 import { AmberBorderRing, AmberRays, BotMascot, SignalLogoSpinner } from './Graphics.tsx';
 
@@ -30,6 +30,7 @@ interface SignalBoxProps {
   isScanning: boolean;
   historyLogs: HistoryLogEntry[];
   apiConnected: boolean;
+  feedSource?: WingoFeedSource;
   licenseInfo?: LicenseInfo | null;
   onGetSignal: () => void;
   onHide: () => void;
@@ -46,6 +47,7 @@ export const SignalBox = memo(function SignalBox({
   isLocked,
   historyLogs,
   apiConnected,
+  feedSource = 'sync',
   licenseInfo,
   onGetSignal,
   onHide,
@@ -119,7 +121,13 @@ export const SignalBox = memo(function SignalBox({
               <div className="mt-1 flex items-center gap-1">
                 <span className="gx-pill-live px-1.5 py-[1.5px] rounded-full text-[6.5px] font-display font-bold tracking-wide text-white flex items-center gap-0.5 whitespace-nowrap">
                   <Play className="w-2 h-2 fill-white" />
-                  <span>{apiConnected ? 'WINGO LIVE' : 'OFFLINE'}</span>
+                  <span>
+                    {!apiConnected
+                      ? 'OFFLINE'
+                      : feedSource === 'sync'
+                        ? 'SYNC MODE'
+                        : 'REAL LIVE'}
+                  </span>
                 </span>
                 <span className="gx-pill-open px-1.5 py-[1.5px] rounded-full text-[6.5px] font-display font-bold tracking-wide text-white flex items-center gap-0.5 whitespace-nowrap">
                   {isLocked ? (
