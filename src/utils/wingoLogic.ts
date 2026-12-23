@@ -159,6 +159,43 @@ export function calculateStats(historyLogs: HistoryLogEntry[]): {
   return { wins, losses, jackpots, total, winRate };
 }
 
+export function resolveExactPeriodOutcomes(
+  pending: Map<string, SignalPrediction>,
+  recentDraws: WingoDrawItem[],
+  evaluatedIssues: Set<string>
+): HistoryLogEntry[] {
+  const results: HistoryLogEntry[] = [];
+  if (pending.size === 0 || recentDraws.length === 0) return results;
+
+  const drawByIssue = new Map<string, WingoDrawItem>();
+  for (const draw of recentDraws) {
+    if (draw?.issueNumber && /^[0-9]$/.test(String(draw.number))) {
+      drawByIssue.set(String(draw.issueNumber), draw);
+    }
+  }
+
+  for (const [period, prediction] of Array.from(pending.entries())) {
+    if (evaluatedIssues.has(period)) {
+      pending.delete(period);
+      continue;
+    }
+    const matched = drawByIssue.get(period);
+    if (!matched) continue;
+
+    const actualNum = parseInt(String(matched.number), 10);
+    if (!Number.isFinite(actualNum) || actualNum < 0 || actualNum > 9) continue;
+
+    const outcome = evaluateOutcome(prediction, period, actualNum);
+    results.push(outcome);
+    evaluatedIssues.add(period);
+    pending.delete(period);
+  }
+
+  // Sort oldest -> newest so caller can prepend newest first
+  results.sort((a, b) => (BigInt(a.issueNumber) > BigInt(b.issueNumber) ? 1 : -1));
+  return results;
+}
+
 export function clampPosition(
   x: number,
   y: number,

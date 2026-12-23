@@ -48,17 +48,26 @@ body {
   position: relative;
   isolation: isolate;
   background: linear-gradient(
-    145deg,
-    #e9d5ff 0%,
-    #a855f7 24%,
-    #7c3aed 52%,
-    #c084fc 78%,
-    #6d28d9 100%
+    135deg,
+    #ff1e56 0%,
+    #ff7b00 16%,
+    #ffe600 32%,
+    #00e676 48%,
+    #00e5ff 64%,
+    #2979ff 80%,
+    #aa00ff 100%
   );
-  border-radius: 17px;
+  border-radius: 15px;
   padding: 2.5px;
-  box-shadow: 0 0 22px #9333ea8c, 0 0 40px #6d28d959, 0 14px 32px #000000d9;
+  box-shadow:
+    0 0 12px rgba(255, 30, 86, 0.35),
+    0 0 20px rgba(0, 229, 255, 0.28),
+    0 10px 24px #000000d9;
   contain: layout style;
+}
+
+.gx-amber-shell.gx-amber-shell-round {
+  border-radius: 9999px;
 }
 
 .gx-amber-ring-clip {
@@ -74,20 +83,22 @@ body {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 190%;
+  width: 210%;
   aspect-ratio: 1 / 1;
   background: conic-gradient(
     from 0deg,
-    #f3e8ff 0%,
-    #a855f7 24%,
-    #7c3aed 52%,
-    #c084fc 78%,
-    #9333ea 92%,
-    #f3e8ff 100%
+    #ff1e56 0deg,
+    #ff7b00 51deg,
+    #ffe600 103deg,
+    #00e676 154deg,
+    #00e5ff 206deg,
+    #2979ff 257deg,
+    #aa00ff 308deg,
+    #ff1e56 360deg
   );
   will-change: transform;
   backface-visibility: hidden;
-  animation: 6.5s linear infinite rotateAmberRing;
+  animation: 4.5s linear infinite rotateAmberRing;
 }
 
 .gx-amber-canvas {
@@ -99,7 +110,7 @@ body {
     radial-gradient(circle at 88% 88%, #c084fc66, #0000 44%),
     radial-gradient(circle at 10% 90%, #9333ea4f, #0000 42%),
     linear-gradient(165deg, #fcfaff 0%, #f5f0ff 38%, #ebe2ff 75%, #ddd0ff 100%);
-  border-radius: 14.5px;
+  border-radius: 12.5px;
   box-shadow: inset 0 1.5px 2px #fff, inset 0 -1px 2px #581c8729;
   backface-visibility: hidden;
 }

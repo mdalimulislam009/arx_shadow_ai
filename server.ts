@@ -513,13 +513,32 @@ function sanitizeDrawList(rawList: unknown): WingoDrawItem[] {
   const cleaned: WingoDrawItem[] = [];
   for (const item of rawList.slice(0, WINGO_HISTORY_SIZE)) {
     if (!item || typeof item !== 'object') continue;
-    const obj = item as { issueNumber?: unknown; number?: unknown };
+    const obj = item as {
+      issueNumber?: unknown;
+      number?: unknown;
+      color?: unknown;
+      colour?: unknown;
+      premium?: unknown;
+    };
     const issueNumber = String(obj.issueNumber ?? '').trim();
     const numStr = String(obj.number ?? '').trim();
     if (!/^\d{5,30}$/.test(issueNumber) || !/^[0-9]$/.test(numStr)) continue;
     if (seen.has(issueNumber)) continue;
     seen.add(issueNumber);
-    cleaned.push({ issueNumber, number: numStr });
+    const rawColor =
+      typeof obj.color === 'string'
+        ? obj.color.trim().slice(0, 24)
+        : typeof obj.colour === 'string'
+          ? obj.colour.trim().slice(0, 24)
+          : undefined;
+    const rawPremium =
+      typeof obj.premium === 'string' || typeof obj.premium === 'number'
+        ? String(obj.premium).trim().slice(0, 24)
+        : undefined;
+    const draw: WingoDrawItem = { issueNumber, number: numStr };
+    if (rawColor) draw.color = rawColor;
+    if (rawPremium) draw.premium = rawPremium;
+    cleaned.push(draw);
   }
   cleaned.sort((a, b) => (BigInt(b.issueNumber) > BigInt(a.issueNumber) ? 1 : -1));
   return cleaned;
@@ -555,6 +574,8 @@ function runPythonMlEngine(
     .map((item) => ({
       issueNumber: item.issueNumber,
       number: item.number,
+      ...(item.color ? { color: item.color } : {}),
+      ...(item.premium ? { premium: item.premium } : {}),
     }));
 
   const cacheKey = `${safePeriod}:${safeHistory[0]?.issueNumber ?? ''}:${safeHistory.length}:${safeHistory[0]?.number ?? ''}`;
@@ -784,6 +805,7 @@ app.get('/api/wingo', async (req, res) => {
   res.json({
     code: 0,
     latest,
+    recentDraws: list.slice(0, 15),
     upcomingPeriod,
     signal,
     source,
@@ -825,6 +847,7 @@ app.post('/api/wingo/predict', async (req, res) => {
   res.json({
     code: 0,
     latest,
+    recentDraws: cleanList.slice(0, 15),
     upcomingPeriod,
     signal,
     source: 'live-client',

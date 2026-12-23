@@ -100,9 +100,9 @@ export const SignalBox = memo(function SignalBox({
   }, [showAdmin]);
 
   return (
-    <div className="gx-amber-shell relative w-[228px] select-none">
+    <div className="gx-amber-shell relative w-[196px] select-none">
       <AmberBorderRing />
-      <div className="gx-amber-canvas relative overflow-hidden p-1.5 text-slate-900">
+      <div className="gx-amber-canvas relative overflow-hidden p-1 text-slate-900">
         <AmberRays />
         <div className="relative z-10">
           <div
@@ -110,12 +110,12 @@ export const SignalBox = memo(function SignalBox({
             className="flex items-start justify-between gap-1 cursor-grab active:cursor-grabbing touch-none"
             title="Drag to move"
           >
-            <BotMascot sizeClass="w-[48px] h-[48px]" />
-            <div className="flex-1 flex flex-col items-center min-w-0 pt-0.5">
-              <div className="font-display text-[12px] leading-none font-extrabold tracking-widest uppercase italic text-[#091124] truncate">
+            <BotMascot sizeClass="w-[34px] h-[34px]" />
+            <div className="flex-1 flex flex-col items-center min-w-0">
+              <div className="font-display text-[10px] leading-none font-extrabold tracking-widest uppercase italic text-[#091124] truncate">
                 ARX
               </div>
-              <div className="font-display text-[15.5px] leading-[0.98] font-extrabold tracking-wide uppercase italic gx-brand-shuvo whitespace-nowrap">
+              <div className="font-display text-[13px] leading-[0.98] font-extrabold tracking-wide uppercase italic gx-brand-shuvo whitespace-nowrap">
                 SHADOW AI
               </div>
               <div className="mt-1 flex items-center gap-1">
@@ -228,11 +228,12 @@ export const SignalBox = memo(function SignalBox({
               {mlDetails && (
                 <div className="mb-1.5 rounded-md bg-purple-950/60 border border-purple-400/40 p-1.5">
                   <div className="flex items-center justify-between mb-1">
-                    <span className="font-display text-[7.5px] font-bold uppercase tracking-wider text-purple-200">
-                      PY-ML ENSEMBLE ({mlDetails.sampleSize}N)
+                    <span className="font-display text-[7px] font-bold uppercase tracking-wider text-purple-200">
+                      PY-ML v2 ({mlDetails.sampleSize}N)
                     </span>
-                    <span className="font-mono-tabular text-[7.5px] font-bold text-fuchsia-300">
-                      P(BIG) {Math.round(mlDetails.pBig * 100)}%
+                    <span className="font-mono-tabular text-[7px] font-bold text-fuchsia-300">
+                      P(B){Math.round(mlDetails.pBig * 100)}%
+                      {mlDetails.backtestTotal ? ` · BT ${mlDetails.backtestRate}%` : ''}
                     </span>
                   </div>
                   <div className="space-y-0.5 text-[7.5px] font-mono-tabular">
@@ -377,7 +378,7 @@ export const SignalBox = memo(function SignalBox({
               )}
 
               <div
-                className={`mt-1 relative overflow-hidden rounded-xl px-2 py-1 flex items-center gap-1.5 transition-colors ${
+                className={`mt-1 relative overflow-hidden rounded-lg px-1.5 py-0.5 flex items-center gap-1 transition-colors ${
                   activeType === 'BIG'
                     ? 'gx-banner-big'
                     : activeType === 'SMALL'
@@ -389,20 +390,20 @@ export const SignalBox = memo(function SignalBox({
                 <SignalLogoSpinner
                   type={activeType ?? undefined}
                   isScanning={false}
-                  sizeClass="w-10 h-10 relative z-10"
+                  sizeClass="w-8 h-8 relative z-10"
                 />
-                <ChevronsRight className="w-3.5 h-3.5 text-white shrink-0 relative z-10" />
+                <ChevronsRight className="w-3 h-3 text-white shrink-0 relative z-10" />
                 <div className="flex-1 text-center leading-none relative z-10 min-w-0">
-                  <div className="text-[6.5px] font-display font-bold tracking-widest uppercase text-purple-100/95">
-                    {isPythonMl ? 'PYTHON ML 30S' : 'LIVE 30S SIGNAL'}
+                  <div className="text-[6px] font-display font-bold tracking-widest uppercase text-purple-100/95">
+                    {isPythonMl ? 'PY-ML v2 30S' : 'LIVE 30S'}
                   </div>
-                  <div className="font-display text-[20px] leading-tight font-extrabold tracking-wider uppercase text-white drop-shadow-[0_2px_3px_rgba(0,0,0,0.65)]">
+                  <div className="font-display text-[17px] leading-tight font-extrabold tracking-wider uppercase text-white drop-shadow-[0_2px_3px_rgba(0,0,0,0.65)]">
                     {activeType ?? 'READY'}
                   </div>
                   <div className="font-mono-tabular text-[6.5px] font-bold text-purple-100 tracking-tight truncate">
                     {isLocked && currentPrediction
-                      ? `NO. [${currentPrediction.num1},${currentPrediction.num2}] · ${nextPeriod || periodTail5}`
-                      : `PRD ${nextPeriod || 'SYNCING'}`}
+                      ? `NO.[${currentPrediction.num1},${currentPrediction.num2}] · #${(currentPrediction.period || nextPeriod || periodTail5).slice(-4)}`
+                      : `PRD #${(nextPeriod || '----').slice(-4)}`}
                   </div>
                 </div>
               </div>
@@ -423,19 +424,20 @@ export const SignalBox = memo(function SignalBox({
                 <div className="flex items-center gap-1">
                   {latestOutcome && (
                     <span
-                      className={`font-display text-[7px] font-extrabold uppercase px-1.5 py-[1px] rounded-full ${
+                      className={`font-display text-[6.5px] font-extrabold uppercase px-1 py-[1px] rounded-full whitespace-nowrap ${
                         latestOutcome.status === 'LOSS'
                           ? 'bg-rose-600 text-white'
-                          : 'bg-[#7c3aed] text-white'
+                          : latestOutcome.status === 'JACKPOT'
+                            ? 'bg-fuchsia-600 text-white'
+                            : 'bg-[#7c3aed] text-white'
                       }`}
                     >
-                      LAST:{' '}
                       {latestOutcome.status === 'JACKPOT'
-                        ? 'WIN'
+                        ? 'JPT'
                         : latestOutcome.status}
                     </span>
                   )}
-                  <div className="font-display text-[9.5px] font-extrabold tracking-wide">
+                  <div className="font-display text-[8.5px] font-extrabold tracking-wide whitespace-nowrap">
                     <span className="text-slate-900">WIN: </span>
                     <span className="font-mono-tabular text-emerald-600">
                       {confidence}%
@@ -466,20 +468,20 @@ export const SignalBox = memo(function SignalBox({
                 </span>
               </div>
 
-              <div className="mt-1 grid grid-cols-12 gap-1.5">
+              <div className="mt-1 grid grid-cols-12 gap-1">
                 <button
                   type="button"
                   onClick={onHide}
-                  className="col-span-5 gx-btn-hide h-7 rounded-full font-display text-[10px] font-extrabold tracking-wider uppercase italic flex items-center justify-center gap-1 transition-transform active:scale-[0.96] cursor-pointer"
+                  className="col-span-5 gx-btn-hide h-6 rounded-full font-display text-[9px] font-extrabold tracking-wider uppercase italic flex items-center justify-center gap-0.5 transition-transform active:scale-[0.96] cursor-pointer"
                 >
-                  <EyeOff className="w-3 h-3 text-purple-700" />
+                  <EyeOff className="w-2.5 h-2.5 text-purple-700" />
                   <span>HIDE</span>
                 </button>
                 <button
                   type="button"
                   onClick={onGetSignal}
                   disabled={isLocked}
-                  className={`col-span-7 relative overflow-hidden h-7 rounded-full font-display text-[10px] font-extrabold tracking-wider uppercase italic flex items-center justify-center gap-1 transition-transform ${
+                  className={`col-span-7 relative overflow-hidden h-6 rounded-full font-display text-[9px] font-extrabold tracking-wider uppercase italic flex items-center justify-center gap-0.5 transition-transform ${
                     isLocked
                       ? 'gx-btn-locked cursor-not-allowed'
                       : 'gx-btn-scan-orange active:scale-[0.96] cursor-pointer'
@@ -488,26 +490,26 @@ export const SignalBox = memo(function SignalBox({
                   <div className="animate-shimmer absolute inset-y-0 w-7 bg-gradient-to-r from-transparent via-white/35 to-transparent pointer-events-none" />
                   {isLocked ? (
                     <>
-                      <Lock className="w-3 h-3 text-purple-200 relative z-10" />
+                      <Lock className="w-2.5 h-2.5 text-purple-200 relative z-10" />
                       <span className="relative z-10">LOCKED</span>
                     </>
                   ) : (
                     <>
-                      <BarChart3 className="w-3 h-3 relative z-10" />
+                      <BarChart3 className="w-2.5 h-2.5 relative z-10" />
                       <span className="relative z-10">ANALYZER</span>
                     </>
                   )}
                 </button>
               </div>
 
-              <div className="mt-1 flex items-center justify-between gap-1.5">
-                <div className="gx-timer-pod flex-1 px-2 py-1 text-center">
-                  <div className="flex items-center justify-between text-[6px] font-display font-bold tracking-widest uppercase text-purple-200">
+              <div className="mt-1 flex items-center justify-between gap-1">
+                <div className="gx-timer-pod flex-1 px-1.5 py-0.5 text-center">
+                  <div className="flex items-center justify-between text-[5.5px] font-display font-bold tracking-widest uppercase text-purple-200">
                     <span>TIMER</span>
                     <span>30S</span>
                   </div>
                   <div
-                    className={`font-mono-tabular text-[12.5px] leading-tight font-extrabold ${
+                    className={`font-mono-tabular text-[11px] leading-tight font-extrabold ${
                       isUrgent ? 'text-rose-400' : 'text-purple-300'
                     }`}
                   >
@@ -527,15 +529,15 @@ export const SignalBox = memo(function SignalBox({
                   </div>
                 </div>
 
-                <div className="gx-timer-pod flex-1 px-2 py-1 text-center">
-                  <div className="flex items-center justify-between text-[6px] font-display font-bold tracking-widest uppercase text-purple-200">
+                <div className="gx-timer-pod flex-1 px-1.5 py-0.5 text-center">
+                  <div className="flex items-center justify-between text-[5.5px] font-display font-bold tracking-widest uppercase text-purple-200">
                     <span>PERIOD</span>
                     <span className="text-fuchsia-300">LIVE</span>
                   </div>
-                  <div className="font-mono-tabular text-[12.5px] leading-tight font-extrabold text-purple-300">
+                  <div className="font-mono-tabular text-[11px] leading-tight font-extrabold text-purple-300">
                     {periodTail5}
                   </div>
-                  <div className="mt-0.5 text-[6px] font-mono-tabular text-purple-100/80 tracking-wider">
+                  <div className="mt-0.5 text-[5.5px] font-mono-tabular text-purple-100/80 tracking-wider">
                     WINGO 30S
                   </div>
                 </div>

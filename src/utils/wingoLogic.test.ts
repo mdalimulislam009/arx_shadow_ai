@@ -110,6 +110,54 @@ test('generateDeterministicDraw stays within 0-9 and clampPosition stays in view
   assert.ok(num >= 0 && num <= 9);
   assert.equal(draw.issueNumber, '20261222100050123');
 
-  const clamped = clampPosition(-50, 9999, 228, 285, 1440, 900, 8);
-  assert.deepEqual(clamped, { x: 8, y: 607 });
+  const clamped = clampPosition(-50, 9999, 196, 235, 1440, 900, 8);
+  assert.deepEqual(clamped, { x: 8, y: 657 });
+});
+
+test('resolveExactPeriodOutcomes grades only exact matching issueNumber once', async () => {
+  const { resolveExactPeriodOutcomes } = await import('./wingoLogic.ts');
+  const pending = new Map([
+    [
+      '20261223100051400',
+      {
+        period: '20261223100051400',
+        type: 'BIG' as const,
+        num1: 7,
+        num2: 9,
+        confidence: '64.2',
+      },
+    ],
+    [
+      '20261223100051401',
+      {
+        period: '20261223100051401',
+        type: 'SMALL' as const,
+        num1: 1,
+        num2: 3,
+        confidence: '61.5',
+      },
+    ],
+  ]);
+  const evaluated = new Set<string>();
+
+  // Mismatched draw period must NOT grade either prediction
+  const none = resolveExactPeriodOutcomes(
+    pending,
+    [{ issueNumber: '20261223100051399', number: '4' }],
+    evaluated
+  );
+  assert.equal(none.length, 0);
+  assert.equal(pending.size, 2);
+
+  // Exact match for 1400 grades JACKPOT; 1401 stays pending
+  const matched = resolveExactPeriodOutcomes(
+    pending,
+    [{ issueNumber: '20261223100051400', number: '7' }],
+    evaluated
+  );
+  assert.equal(matched.length, 1);
+  assert.equal(matched[0].issueNumber, '20261223100051400');
+  assert.equal(matched[0].status, 'JACKPOT');
+  assert.equal(pending.size, 1);
+  assert.equal(pending.has('20261223100051401'), true);
 });

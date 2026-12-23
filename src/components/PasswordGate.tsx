@@ -99,12 +99,12 @@ export const PasswordGate = memo(function PasswordGate({
 
   return (
     <div
-      className={`gx-amber-shell relative w-[228px] select-none transition-transform duration-150 ${
+      className={`gx-amber-shell relative w-[196px] select-none transition-transform duration-150 ${
         shaking ? 'animate-shake' : ''
       }`}
     >
       <AmberBorderRing />
-      <div className="gx-amber-canvas relative overflow-hidden p-1.5 text-slate-900">
+      <div className="gx-amber-canvas relative overflow-hidden p-1 text-slate-900">
         <AmberRays />
         <div className="relative z-10">
           <div
@@ -112,21 +112,21 @@ export const PasswordGate = memo(function PasswordGate({
             className="flex items-start justify-between gap-1 cursor-grab active:cursor-grabbing touch-none"
             title="Drag to move"
           >
-            <BotMascot sizeClass="w-[48px] h-[48px]" />
-            <div className="flex-1 flex flex-col items-center min-w-0 pt-0.5">
-              <div className="font-display text-[12px] leading-none font-extrabold tracking-widest uppercase italic text-[#091124]">
+            <BotMascot sizeClass="w-[34px] h-[34px]" />
+            <div className="flex-1 flex flex-col items-center min-w-0">
+              <div className="font-display text-[10px] leading-none font-extrabold tracking-widest uppercase italic text-[#091124]">
                 ARX
               </div>
-              <div className="font-display text-[15px] leading-[0.98] font-extrabold tracking-wide uppercase italic gx-brand-shuvo whitespace-nowrap">
+              <div className="font-display text-[13px] leading-[0.98] font-extrabold tracking-wide uppercase italic gx-brand-shuvo whitespace-nowrap">
                 SHADOW AI
               </div>
-              <div className="mt-1 flex items-center gap-1">
-                <span className="gx-pill-live px-1.5 py-[1.5px] rounded-full text-[6.5px] font-display font-bold tracking-wide text-white flex items-center gap-0.5 whitespace-nowrap">
-                  <Play className="w-2 h-2 fill-white" />
-                  <span>WINGO LIVE</span>
+              <div className="mt-0.5 flex items-center gap-0.5">
+                <span className="gx-pill-live px-1 py-[1px] rounded-full text-[6px] font-display font-bold tracking-wide text-white flex items-center gap-0.5 whitespace-nowrap">
+                  <Play className="w-1.5 h-1.5 fill-white" />
+                  <span>WINGO</span>
                 </span>
-                <span className="gx-pill-open px-1.5 py-[1.5px] rounded-full text-[6.5px] font-display font-bold tracking-wide text-white flex items-center gap-0.5 whitespace-nowrap">
-                  <Lock className="w-2 h-2" />
+                <span className="gx-pill-open px-1 py-[1px] rounded-full text-[6px] font-display font-bold tracking-wide text-white flex items-center gap-0.5 whitespace-nowrap">
+                  <Lock className="w-1.5 h-1.5" />
                   <span>KEY</span>
                 </span>
               </div>
@@ -135,10 +135,10 @@ export const PasswordGate = memo(function PasswordGate({
               type="button"
               onClick={onHide}
               onPointerDown={(e) => e.stopPropagation()}
-              className="gx-btn-hide px-1.5 py-0.5 rounded-full text-[7.5px] font-display font-extrabold tracking-wide uppercase italic flex items-center gap-0.5 cursor-pointer shrink-0"
+              className="gx-btn-hide px-1 py-0.5 rounded-full text-[6.5px] font-display font-extrabold tracking-wide uppercase italic flex items-center gap-0.5 cursor-pointer shrink-0"
               aria-label="Hide Signal Box"
             >
-              <EyeOff className="w-2.5 h-2.5 text-purple-700" />
+              <EyeOff className="w-2 h-2 text-purple-700" />
               <span>HIDE</span>
             </button>
           </div>
@@ -213,9 +213,9 @@ export const PasswordGate = memo(function PasswordGate({
             </button>
           </form>
 
-          <div className="mt-1.5 pt-1 border-t border-purple-400/50 flex items-center justify-center gap-1 text-[7px] font-display font-bold uppercase tracking-wide text-slate-800 whitespace-nowrap">
+          <div className="mt-1 pt-1 border-t border-purple-400/50 flex items-center justify-center gap-1 text-[6.5px] font-display font-bold uppercase tracking-wide text-slate-800 whitespace-nowrap">
             <ShieldCheck className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
-            <span>FIREBASE KEY AUTH · DEVICE LOCKED</span>
+            <span>FIREBASE KEY · DEVICE LOCK</span>
           </div>
         </div>
       </div>

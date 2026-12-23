@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the pure-Python ML prediction engine."""
+"""Unit tests for the pure-Python 5-model API-JSON ML prediction engine."""
 
 import unittest
 
@@ -13,11 +13,15 @@ class TestPredictEngine(unittest.TestCase):
         self.assertIn(out["type"], ("BIG", "SMALL"))
         self.assertNotEqual(out["num1"], out["num2"])
         self.assertEqual(out["mlDetails"]["sampleSize"], 0)
-        self.assertEqual(len(out["mlDetails"]["models"]), 4)
+        self.assertEqual(len(out["mlDetails"]["models"]), 5)
 
     def test_deterministic_and_class_consistent_digits(self):
         history = [
-            {"issueNumber": str(20261222100050000 + i), "number": str((i * 7 + 3) % 10)}
+            {
+                "issueNumber": str(20261222100050000 + i),
+                "number": str((i * 7 + 3) % 10),
+                "colour": "green" if i % 2 else "red",
+            }
             for i in range(40)
         ]
         payload = {"upcomingPeriod": "20261222100050040", "history": history}
@@ -30,21 +34,22 @@ class TestPredictEngine(unittest.TestCase):
             self.assertTrue(0 <= r1["num1"] <= 4 and 0 <= r1["num2"] <= 4)
         self.assertNotEqual(r1["num1"], r1["num2"])
         self.assertEqual(r1["mlDetails"]["sampleSize"], 40)
+        self.assertGreater(r1["mlDetails"]["backtestTotal"], 0)
 
         weight_sum = sum(m["weight"] for m in r1["mlDetails"]["models"])
         self.assertAlmostEqual(weight_sum, 1.0, places=2)
 
     def test_parse_history_filters_invalid_and_dedupes(self):
         raw = [
-            {"issueNumber": "102", "number": "9"},
+            {"issueNumber": "102", "number": "9", "color": "green"},
             {"issueNumber": "102", "number": "2"},
             {"issueNumber": "bad", "number": "5"},
             {"issueNumber": "101", "number": "12"},
-            {"issueNumber": "100", "number": "3"},
+            {"issueNumber": "100", "number": "3", "colour": "red"},
             "not-a-dict",
         ]
         parsed = parse_history(raw)
-        self.assertEqual(parsed, [(100, 3), (102, 9)])
+        self.assertEqual([(p[0], p[1]) for p in parsed], [(100, 3), (102, 9)])
 
     def test_long_big_streak_applies_reversion_pressure(self):
         history = [

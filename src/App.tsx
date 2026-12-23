@@ -12,8 +12,8 @@ import type {
 } from './types.ts';
 import {
   clampPosition,
-  evaluateOutcome,
   getRemainingSeconds,
+  resolveExactPeriodOutcomes,
 } from './utils/wingoLogic.ts';
 import { AmberBorderRing, BotMascot } from './components/Graphics.tsx';
 import { PasswordGate } from './components/PasswordGate.tsx';
@@ -101,6 +101,8 @@ export default function App() {
   const lastIssueRef = useRef<string | null>(null);
   const latestSignalRef = useRef<SignalPrediction | null>(null);
   const currentPredictionRef = useRef<SignalPrediction | null>(null);
+  const pendingPredictionsRef = useRef<Map<string, SignalPrediction>>(new Map());
+  const evaluatedIssuesRef = useRef<Set<string>>(new Set());
   const isLockedRef = useRef(false);
   const tokenRef = useRef<string | null>(token);
   const outcomeTimerRef = useRef<number | null>(null);
@@ -193,7 +195,7 @@ export default function App() {
       panelPosRef.current = panelPos;
       return;
     }
-    const centerX = Math.max(8, Math.round((window.innerWidth - 228) / 2));
+    const centerX = Math.max(8, Math.round((window.innerWidth - 196) / 2));
     const initial = { x: centerX, y: 10 };
     panelPosRef.current = initial;
     setPanelPos(initial);
@@ -219,8 +221,8 @@ export default function App() {
       const { w: viewW, h: viewH } = getViewportSize();
       setPanelPos((prev) => {
         if (!prev) return prev;
-        const w = panelRef.current?.offsetWidth ?? 228;
-        const h = panelRef.current?.offsetHeight ?? 285;
+        const w = panelRef.current?.offsetWidth ?? 196;
+        const h = panelRef.current?.offsetHeight ?? 235;
         const next = clampPosition(prev.x, prev.y, w, h, viewW, viewH);
         panelPosRef.current = next;
         return next;
@@ -274,6 +276,14 @@ export default function App() {
 
   const lockSignal = useCallback((sig: SignalPrediction) => {
     currentPredictionRef.current = sig;
+    if (!evaluatedIssuesRef.current.has(sig.period)) {
+      pendingPredictionsRef.current.set(sig.period, sig);
+      // Keep pending map bounded
+      if (pendingPredictionsRef.current.size > 12) {
+        const oldestKey = pendingPredictionsRef.current.keys().next().value;
+        if (oldestKey) pendingPredictionsRef.current.delete(oldestKey);
+      }
+    }
     isLockedRef.current = true;
     setCurrentPrediction(sig);
     setIsLocked(true);
@@ -306,17 +316,33 @@ export default function App() {
             const realJson = (await realRes.json()) as {
               code?: number;
               data?: {
-                list?: Array<{ issueNumber?: string | number; number?: string | number }>;
+                list?: Array<{
+                  issueNumber?: string | number;
+                  number?: string | number;
+                  colour?: string;
+                  color?: string;
+                  premium?: string | number;
+                }>;
               };
             };
             const rawList = realJson?.data?.list;
             if (realJson?.code === 0 && Array.isArray(rawList) && rawList.length > 0) {
               const history: WingoDrawItem[] = rawList
                 .slice(0, 50)
-                .map((item) => ({
-                  issueNumber: String(item.issueNumber ?? '').trim(),
-                  number: String(item.number ?? '').trim(),
-                }))
+                .map((item) => {
+                  const draw: WingoDrawItem = {
+                    issueNumber: String(item.issueNumber ?? '').trim(),
+                    number: String(item.number ?? '').trim(),
+                  };
+                  const col = item.color ?? item.colour;
+                  if (typeof col === 'string' && col.trim()) {
+                    draw.color = col.trim().slice(0, 24);
+                  }
+                  if (item.premium !== undefined && item.premium !== null) {
+                    draw.premium = String(item.premium).trim().slice(0, 24);
+                  }
+                  return draw;
+                })
                 .filter(
                   (item) =>
                     /^\d{5,30}$/.test(item.issueNumber) && /^[0-9]$/.test(item.number)
@@ -363,6 +389,7 @@ export default function App() {
         tokenRef.current = null;
         isLockedRef.current = false;
         currentPredictionRef.current = null;
+        pendingPredictionsRef.current.clear();
         setToken(null);
         setLicenseInfo(null);
         setIsLocked(false);
@@ -380,39 +407,42 @@ export default function App() {
         setFeedSource(data.source);
       }
       const latestIssue = String(data.latest.issueNumber);
-      const actualNum = parseInt(data.latest.number, 10);
       const upcoming = String(data.upcomingPeriod ?? '');
       const incomingSignal = data.signal ?? null;
       latestSignalRef.current = incomingSignal;
 
-      if (lastIssueRef.current !== latestIssue) {
-        if (lastIssueRef.current !== null) {
-          const prevPred = currentPredictionRef.current;
-          if (prevPred && isLockedRef.current) {
-            const outcome = evaluateOutcome(prevPred, latestIssue, actualNum);
-            setHistoryLogs((prev) => [outcome, ...prev].slice(0, 30));
-            setLatestOutcome(outcome);
-            setShowOutcomeBanner(true);
-            if (outcomeTimerRef.current !== null) {
-              window.clearTimeout(outcomeTimerRef.current);
-            }
-            outcomeTimerRef.current = window.setTimeout(() => {
-              setShowOutcomeBanner(false);
-              outcomeTimerRef.current = null;
-            }, 5000);
-            playOutcomeChime(outcome.status);
-          }
+      // Exact-period WIN / JACKPOT / LOSS grading strictly against API JSON draws
+      const drawsPool: WingoDrawItem[] = Array.isArray(data.recentDraws) && data.recentDraws.length > 0
+        ? data.recentDraws
+        : [data.latest];
+      const newOutcomes = resolveExactPeriodOutcomes(
+        pendingPredictionsRef.current,
+        drawsPool,
+        evaluatedIssuesRef.current
+      );
+      if (newOutcomes.length > 0) {
+        const newestOutcome = newOutcomes[newOutcomes.length - 1];
+        setHistoryLogs((prev) => [...newOutcomes.reverse(), ...prev].slice(0, 30));
+        setLatestOutcome(newestOutcome);
+        setShowOutcomeBanner(true);
+        if (outcomeTimerRef.current !== null) {
+          window.clearTimeout(outcomeTimerRef.current);
+        }
+        outcomeTimerRef.current = window.setTimeout(() => {
+          setShowOutcomeBanner(false);
+          outcomeTimerRef.current = null;
+        }, 5000);
+        playOutcomeChime(newestOutcome.status);
+      }
 
-          if (tokenRef.current && incomingSignal) {
-            lockSignal(incomingSignal);
-          } else {
-            isLockedRef.current = false;
-            currentPredictionRef.current = null;
-            setIsLocked(false);
-            setCurrentPrediction(null);
-          }
-        } else if (tokenRef.current && incomingSignal) {
+      if (lastIssueRef.current !== latestIssue) {
+        if (tokenRef.current && incomingSignal) {
           lockSignal(incomingSignal);
+        } else if (lastIssueRef.current !== null) {
+          isLockedRef.current = false;
+          currentPredictionRef.current = null;
+          setIsLocked(false);
+          setCurrentPrediction(null);
         }
         lastIssueRef.current = latestIssue;
       } else if (
@@ -474,8 +504,8 @@ export default function App() {
     const origX = panelPosRef.current.x;
     const origY = panelPosRef.current.y;
     // Cache dimensions once at drag start to avoid forced reflows inside pointermove
-    const width = el.offsetWidth || 228;
-    const height = el.offsetHeight || 285;
+    const width = el.offsetWidth || 196;
+    const height = el.offsetHeight || 235;
     const viewW = window.innerWidth;
     const viewH = window.innerHeight;
     let targetX = origX;
@@ -745,7 +775,7 @@ export default function App() {
           className="fixed top-0 left-0 z-50 flex flex-col items-center cursor-grab active:cursor-grabbing touch-none select-none will-change-transform [backface-visibility:hidden] [contain:layout_style] group"
           aria-label="Show ARX SHADOW AI Signal Box"
         >
-          <div className="relative w-14 h-14 rounded-full p-[2.5px] gx-amber-shell shadow-[0_0_24px_rgba(168,85,247,0.7)] transition-transform group-active:scale-95">
+          <div className="relative w-14 h-14 rounded-full p-[2.5px] gx-amber-shell gx-amber-shell-round shadow-[0_0_24px_rgba(168,85,247,0.7)] transition-transform group-active:scale-95">
             <AmberBorderRing />
             <div className="relative z-[1] w-full h-full rounded-full overflow-hidden bg-gradient-to-b from-[#faf5ff] to-[#ddd6fe] flex items-center justify-center p-0.5">
               <BotMascot sizeClass="w-11 h-11" />

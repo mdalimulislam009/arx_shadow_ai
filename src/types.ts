@@ -18,6 +18,9 @@ export interface MlDetails {
   sampleSize: number;
   streak: number;
   bigRatio: number;
+  backtestWins?: number;
+  backtestTotal?: number;
+  backtestRate?: number;
   models: MlModelVote[];
 }
 
@@ -43,6 +46,8 @@ export interface HistoryLogEntry {
 export interface WingoDrawItem {
   issueNumber: string;
   number: string;
+  color?: string;
+  premium?: string;
 }
 
 export type WingoFeedSource = 'live' | 'live-client' | 'sync';
@@ -50,6 +55,7 @@ export type WingoFeedSource = 'live' | 'live-client' | 'sync';
 export interface WingoApiResponse {
   code: number;
   latest?: WingoDrawItem;
+  recentDraws?: WingoDrawItem[];
   upcomingPeriod?: string;
   signal?: SignalPrediction | null;
   sessionExpired?: boolean;
